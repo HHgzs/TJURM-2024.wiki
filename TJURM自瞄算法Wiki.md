@@ -16,7 +16,7 @@
 
    本赛季我们使用Yolo v5作为目标检测网络，整体结构如下图所。但进行了多方面的优化改进。
 
-![image](https://github.com/user-attachments/assets/51bcda26-f82d-43ed-a67e-637259b179d3)
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/yolo01.png)
 
 首先，我们发现在测试视频上会出现前哨战附近的装甲板都会被网络判定为前哨战类别（无论该装甲板是在车上还是在前哨站上），通过Grad_CAM\[1\](基于梯度的类激活图)方法进行分析，计算output logits对于各层特征图的梯度，我们发现前哨站居然会对附近车上装甲板的分类产生影响（存在一定梯度）！
 
@@ -24,9 +24,7 @@
 
 针对这个问题，我们将数据集做了对应的处理：即将一些非前哨战的贴纸人为的贴在前哨战上，同时将前哨站的贴纸贴在车上，之后我们的模型便不再有背景偏见问题。
 
-![image](https://github.com/user-attachments/assets/8aa49985-caf9-40ed-b93e-c4ca8a0936f4)
-
-![image](https://github.com/user-attachments/assets/e50ba192-8c9b-4da6-8812-8f1b50077650)
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/yolo02.png)
 
 其次，我们使用知识蒸馏方法，将无法部署到车上的高精度大模型的知识传递给小模型（yolov5x -> yolov5n），具体的细节如下：
 
@@ -34,23 +32,17 @@
 
 （2）最初我们采用KD\[3\]方法对logits蒸馏，即通过最小化teacher和student's logits之间的KL散度来最大化teacher和student之间的互信息，同时对定位信息采用smooth L1loss，但效果并没有达到我们的预期，故通过阅读目标检测知识蒸馏领域的最新论文，采用SOTA目标检测蒸馏方法CrossKD\[4\]，提高蒸馏效果。其框架以及我们取得的效果如下图所示（可以得到和论文中一样的效果，即student超过老师，实现“青出于蓝而胜于蓝”）
 
-![image](https://github.com/user-attachments/assets/afdbe236-9035-4c15-b2f4-b36a8b9bff82)
-
-![image](https://github.com/user-attachments/assets/bbd60187-92ed-4324-bcba-1b7463353461)
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/yolo03.png)
 
 接着，我们在实际使用中发现，在数据集并没有错误的情况下，模型有时仍会出现误识别的情况（比如哨兵被网络判定为2号），这说明其实模型并没有学到类别之间严格的边界。于是我们采用label smoothing方法对ground truth进行soft，这种方式有利于细粒度的分类\[5\]，可以降低intra-class距离，增大inter-class距离（特别是原本距离近的，难以区分的），最终将低了模型误识别的概率。
 
-![image](https://github.com/user-attachments/assets/d25b3156-cd42-4481-a7fc-8ab8d5810bfa)
-
-![image](https://github.com/user-attachments/assets/4d75bb64-cfb6-447e-86ff-e2266e4b9066)
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/yolo04.png)
 
 同时，我们对网络深度、宽度、输入尺寸做了对应的优化。根据RM场景的特点：相比于大家一般做的粗粒度分类（对猫、汽车、电脑等特征差距较大），RM的装甲板识别其实是细粒度分类（类别之间非常相似）。故我们认为装甲板识别其实并不需要那么多的特征维度（故可以减少网络宽度与深度），而训练和部署时的输入分辨率则越大越好，以便于网络能够捕捉到足以进行细粒度分类的特征！同时，这两种操作叠加的话，推理时间几乎不变，非常友好。
 
 如下图所示为矩形框网络和四点网络的效果（分类稳定）：
 
-![image](https://github.com/user-attachments/assets/2e45e245-c346-4b40-ab3e-cc3be37432e4)
-
-![image](https://github.com/user-attachments/assets/c54886c4-dfde-49e6-9b99-f9baa5400492)
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/yolo05.png)
 
 最后，我们深知，由于当前的机器学习是强数据驱动的，所以一个质量高、体量大的数据集其实非常重要，但我们毕竟是一个大学生团队，并没有像企业一样充足的人力财力物力去采集与标注数据集，于是我们将目光转向了半监督学习与主动学习领域，期望得到一个性价比最高的解决方法。其中，我们首先尝试了较为简单的主动学习，即通过已有的模型进行target domain sample的推理，得到输出的置信度，对于其中香农熵比较大（即不确定程度高，进而说明现有模型还无法将这些目标进行分类）的目标，我们进行人工干预标注，最终得到不错的效果。下一步，我们将尝试使用GAN等半监督学习方法。
 
@@ -74,7 +66,7 @@
 
 获取神经网络传回的装甲板图像，并由RGB域转换成HSV域。此时找到灯条所在的区域并对每个像素点的HSV颜色特征判断颜色：
 
-![image](https://github.com/user-attachments/assets/d86d59a0-d6b1-4037-91cc-4bebab92a8e1)
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/hsv%E8%A1%A8.jpg)
 
 然后就可以统计颜色点数量，并根据红蓝紫灯条不同的数据特征进行颜色分类识别。
 
@@ -90,7 +82,7 @@
 
 在传统算法中，通常通过色彩空间转换和二值化，将灯条图像转换为二值图，并使用轮廓查找算法，得到灯条轮廓，并通过轮廓拟合直线及最小外接旋转矩形。然后，使用直线与外接旋转矩形求交点，得到灯条的两个顶点。接着，通过匹配算法获得最佳的灯条匹配结果，从而获得装甲板的四个特征点。最后使用pnp函数结算得到装甲板的空间坐标
 
-![image](https://github.com/user-attachments/assets/4484872a-82b6-4b0a-827e-85a9c4a1879a)
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/%E7%81%AF%E6%9D%A1.png)
 
 然而由于相机镜头无法将亮度较高的灯条区域边缘拍摄得锐利清晰，灯条的高光区域在图像中相比于其真实端点有一定的扩散，因此我们采取计算灯条端点灰度值的重心的方法，即计算灯条端点一定区域内像素亮度值的平均中心，从而可以取得较为稳定的灯条端点。
 
@@ -266,6 +258,32 @@ $$
 
 
 ## 架构
+
+### 自瞄架构图
+
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/%E8%87%AA%E7%9E%84%E6%A1%86%E6%9E%B6.png)
+
+### 系统框图
+
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/%E7%B3%BB%E7%BB%9F%E6%A1%86%E5%9B%BE.png)
+
+### 数据流图
+
+#### 数据流流入模型
+
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/%E6%95%B0%E6%8D%AE%E6%B5%81%E6%B5%81%E5%85%A5%E6%A8%A1%E5%9E%8B.png)
+
+
+#### 数据流流出模型
+
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/%E6%95%B0%E6%8D%AE%E6%B5%81%E6%B5%81%E5%87%BA%E6%A8%A1%E5%9E%8B.png)
+
+
+### RoadMap
+
+![image](https://github.com/HHgzs/TJURM-2024/blob/main/doc/wiki/RoadMap.png)
+
+
 
 
 
